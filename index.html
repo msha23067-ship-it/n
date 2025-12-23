@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>国家通信校正機構 | National Communication Correction Org.</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel (for JSX) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+        body {
+            font-family: 'Share Tech Mono', monospace;
+            background-color: #020617;
+            color: #ecfeff;
+            margin: 0;
+            overflow: hidden;
+            overscroll-behavior: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Scanlines Effect */
+        .scanlines {
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 2px, 3px 100%;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        /* Animations */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        .shake-screen {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        .glitch-text {
+            position: relative;
+            animation: glitch-skew 1s infinite linear alternate-reverse;
+        }
+        .glitch-text::before {
+            content: attr(data-text);
+            position: absolute;
+            left: 2px;
+            text-shadow: -1px 0 #ff00c1;
+            top: 0;
+            color: white;
+            background: #020617;
+            overflow: hidden;
+            clip-path: inset(0 0 0 0); 
+            animation: glitch-anim-1 2s infinite linear alternate-reverse;
+        }
+        .glitch-text::after {
+            content: attr(data-text);
+            position: absolute;
+            left: -2px;
+            text-shadow: -1px 0 #00fff9;
+            top: 0;
+            color: white;
+            background: #020617;
+            overflow: hidden;
+            clip-path: inset(0 0 0 0);
+            animation: glitch-anim-2 3s infinite linear alternate-reverse;
+        }
+        @keyframes glitch-anim-1 {
+            0% { clip-path: inset(20% 0 80% 0); }
+            20% { clip-path: inset(60% 0 10% 0); }
+            40% { clip-path: inset(40% 0 50% 0); }
+            60% { clip-path: inset(80% 0 5% 0); }
+            80% { clip-path: inset(10% 0 60% 0); }
+            100% { clip-path: inset(30% 0 30% 0); }
+        }
+        @keyframes glitch-anim-2 {
+            0% { clip-path: inset(10% 0 60% 0); }
+            20% { clip-path: inset(80% 0 5% 0); }
+            40% { clip-path: inset(30% 0 20% 0); }
+            60% { clip-path: inset(10% 0 80% 0); }
+            80% { clip-path: inset(50% 0 30% 0); }
+            100% { clip-path: inset(70% 0 10% 0); }
+        }
+        @keyframes glitch-skew {
+            0% { transform: skew(0deg); }
+            20% { transform: skew(-2deg); }
+            40% { transform: skew(2deg); }
+            60% { transform: skew(0deg); }
+            80% { transform: skew(1deg); }
+            100% { transform: skew(0deg); }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #0891b2; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #06b6d4; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <div class="scanlines"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+
+        // --- Icons (SVG Components) ---
+        const IconBase = ({ children, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {children}
+            </svg>
+        );
+        const Globe = (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></IconBase>;
+        const Lock = (props) => <IconBase {...props}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></IconBase>;
+        const Zap = (props) => <IconBase {...props}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></IconBase>;
+        const Star = (props) => <IconBase {...props}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></IconBase>;
+        const Trophy = (props) => <IconBase {...props}><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10"/><path d="M18 4h3v6a6 6 0 0 1-6 6v-1a2 2 0 0 1-2-2v-1"/><path d="M6 4H3v6a6 6 0 0 0 6 6v-1a2 2 0 0 0-2-2v-1"/></IconBase>;
+        const ArrowLeft = (props) => <IconBase {...props}><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></IconBase>;
+        const Play = (props) => <IconBase {...props}><polygon points="5 3 19 12 5 21 5 3"/></IconBase>;
+        const CheckCircle = (props) => <IconBase {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></IconBase>;
+        const Skull = (props) => <IconBase {...props}><path d="M12.4 2.7a5.5 5.5 0 0 0-3.8 0 8 8 0 0 0-7 11c0 2.2 1.8 4 4 4v2.5a.5.5 0 0 0 .5.5h11.8a.5.5 0 0 0 .5-.5V17.7a4 4 0 0 0 4-4 8 8 0 0 0-7-11Z"/><path d="M8 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0"/><path d="M14 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0"/><path d="M8.5 17.5h7"/><path d="M12 17.5v2.5"/></IconBase>;
+        const Medal = (props) => <IconBase {...props}><circle cx="12" cy="17" r="5"/><path d="M9 11.85a3 3 0 1 0 6 0"/><path d="M9 12l-2-2 1-3.5-3-2 3-2 1-3.5 2 2 3-2 3 2 2-2 1 3.5 3 2-3 2 1 3.5-2 2"/></IconBase>;
+        const Trash2 = (props) => <IconBase {...props}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></IconBase>;
+
+        // --- Constants & Data ---
+        const SAVE_KEY = 'netsea_rpg_save_v3';
+
+        const COUNTRIES = [
+            { id: 'jp', name: '日本', region: 'G7', x: 86, y: 38, maxStages: 20, themeColor: 'from-pink-500 to-red-500', bossName: 'Shogun.exe', enemyPrefix: 'Ronin', desc: 'ネオン輝くサイバー都市', bulletType: 'jump', bulletSkin: ['🐟', '🔪', '🌸', '🍣'] },
+            { id: 'us', name: 'アメリカ', region: 'G7', x: 22, y: 36, maxStages: 20, themeColor: 'from-blue-600 to-red-600', bossName: 'Liberty_Prime', enemyPrefix: 'Trooper', desc: '巨大データセンターの集積地', bulletType: 'pincer', bulletSkin: ['🍔', '🏈', '🍟', '🦅'] },
+            { id: 'uk', name: 'イギリス', region: 'G7', x: 47, y: 24, maxStages: 15, themeColor: 'from-red-700 to-blue-800', bossName: 'BigBen_Paradox', enemyPrefix: 'Knight', desc: '霧に包まれた旧式回線', bulletType: 'rain', bulletSkin: ['☔', '💧', '🕰️', '☕'] },
+            { id: 'fr', name: 'フランス', region: 'G7', x: 48, y: 29, maxStages: 15, themeColor: 'from-blue-400 to-red-400', bossName: 'Arc_De_Firewall', enemyPrefix: 'Phantom', desc: '芸術的ウイルスが蔓延る', bulletType: 'standard', bulletSkin: ['🍷', '🥐', '🎨', '⚜️'] },
+            { id: 'de', name: 'ドイツ', region: 'G7', x: 50, y: 27, maxStages: 15, themeColor: 'from-yellow-500 to-black', bossName: 'Gear_Fortress', enemyPrefix: 'Panzer', desc: '厳格なプロトコル要塞', bulletType: 'pincer', bulletSkin: ['⚙️', '🍺', '🚗', '🥨'] },
+            { id: 'it', name: 'イタリア', region: 'G7', x: 51, y: 31, maxStages: 15, themeColor: 'from-green-600 to-red-600', bossName: 'Colosseum_Null', enemyPrefix: 'Gladiator', desc: '古代コードの遺跡', bulletType: 'jump', bulletSkin: ['🍕', '🍝', '🍅', '🏛️'] },
+            { id: 'ca', name: 'カナダ', region: 'G7', x: 20, y: 20, maxStages: 15, themeColor: 'from-red-500 to-white', bossName: 'Frost_Byte_Yeti', enemyPrefix: 'Blizzard', desc: '凍てつくサーバー群', bulletType: 'rain', bulletSkin: ['🍁', '🏒', '❄️', '🐻'] },
+            { id: 'cn', name: '中国', region: 'Standard', x: 76, y: 36, maxStages: 20, themeColor: 'from-red-600 to-yellow-400', bossName: 'Dragon_Firewall', enemyPrefix: 'Dynasty', desc: '無限に増殖する検閲AI', bulletType: 'spiral', bulletSkin: ['🐉', '🀄', '🧨', '🐼'] },
+            { id: 'in', name: 'インド', region: 'Standard', x: 69, y: 44, maxStages: 18, themeColor: 'from-orange-400 to-green-500', bossName: 'Mandala_Core', enemyPrefix: 'Guru', desc: '数理的な弾幕迷宮', bulletType: 'spiral', bulletSkin: ['🍛', '🧘', '🕉️', '🐘'] },
+            { id: 'br', name: 'ブラジル', region: 'Standard', x: 32, y: 65, maxStages: 15, themeColor: 'from-green-500 to-yellow-300', bossName: 'Carnival_Chaos', enemyPrefix: 'Beast', desc: '情熱的なノイズの嵐', bulletType: 'jump', bulletSkin: ['⚽', '🦜', '🥁', '🌴'] },
+            { id: 'ru', name: 'ロシア', region: 'Standard', x: 65, y: 20, maxStages: 18, themeColor: 'from-blue-700 to-red-700', bossName: 'Tsar_Bomb_Logic', enemyPrefix: 'Cosmo', desc: '極寒の暗号化領域', bulletType: 'rain', bulletSkin: ['❄️', '🪆', '🚀', '🍸'] },
+            { id: 'au', name: 'オーストラリア', region: 'Standard', x: 86, y: 72, maxStages: 12, themeColor: 'from-yellow-600 to-green-800', bossName: 'Uluru_Monolith', enemyPrefix: 'Wild', desc: '荒野のスパム送信源', bulletType: 'jump', bulletSkin: ['🦘', '🐨', '🐊', '🪃'] },
+            { id: 'sa', name: 'サウジアラビア', region: 'Standard', x: 59, y: 42, maxStages: 12, themeColor: 'from-green-700 to-green-900', bossName: 'Oil_Protocol', enemyPrefix: 'Mirage', desc: '砂漠のブラックホール', bulletType: 'standard', bulletSkin: ['🛢️', '🐪', '🕌', '🌴'] },
+            { id: 'sg', name: 'シンガポール', region: 'Standard', x: 79, y: 52, maxStages: 10, themeColor: 'from-red-500 to-white', bossName: 'Merlion_Hydra', enemyPrefix: 'Broker', desc: '高速取引アルゴリズム', bulletType: 'rain', bulletSkin: ['🦁', '🏙️', '💸', '🍜'] },
+            { id: 'kr', name: '韓国', region: 'Standard', x: 83, y: 36, maxStages: 12, themeColor: 'from-blue-500 to-red-500', bossName: 'K_Pop_Idol_Virus', enemyPrefix: 'ProGamer', desc: '超高速反射神経エリア', bulletType: 'standard', bulletSkin: ['🎵', '🥢', '🌶️', '🎮'] },
+            { id: 'va', name: 'バチカン', region: 'Extra', x: 50.5, y: 32.5, maxStages: 3, themeColor: 'from-yellow-200 to-yellow-600', bossName: 'Deus_Mainframe', enemyPrefix: 'Angel', desc: '神聖不可侵領域', bulletType: 'rain', bulletSkin: ['✝️', '🕊️', '📜', '⚖️'] },
+            { id: 'so', name: 'ソマリア', region: 'Extra', x: 62, y: 53, maxStages: 3, themeColor: 'from-blue-400 to-gray-800', bossName: 'Black_Pearl_Root', enemyPrefix: 'Pirate', desc: '無法のダークウェブ', bulletType: 'chaos', bulletSkin: ['🏴‍☠️', '⚓', '💣', '🦈'] },
+            { id: 'mr', name: 'モーリタニア', region: 'Extra', x: 44, y: 43, maxStages: 3, themeColor: 'from-yellow-700 to-green-800', bossName: 'Sahara_Eye_Void', enemyPrefix: 'Sand', desc: '全てを飲み込む砂嵐', bulletType: 'spiral', bulletSkin: ['👁️', '🦂', '🌪️', '🏜️'] },
+            { id: 'dj', name: 'ジブチ', region: 'Extra', x: 60, y: 49, maxStages: 3, themeColor: 'from-blue-500 to-green-500', bossName: 'Chimera_Base', enemyPrefix: 'Soldier', desc: '多国籍プロトコル混線', bulletType: 'pincer', bulletSkin: ['📡', '🚁', '💢', '💂'] },
+            { id: 'er', name: 'エリトリア', region: 'Extra', x: 59, y: 47, maxStages: 3, themeColor: 'from-red-600 to-green-600', bossName: 'Red_Sea_Lock', enemyPrefix: 'Chain', desc: '完全閉鎖ネットワーク', bulletType: 'standard', bulletSkin: ['🔒', '⛓️', '🚫', '🧱'] },
+            { id: 'sd', name: 'スーダン', region: 'Extra', x: 56, y: 45, maxStages: 3, themeColor: 'from-red-800 to-black', bossName: 'Ancient_Conflict', enemyPrefix: 'Statue', desc: '古代と現代のバグ融合', bulletType: 'jump', bulletSkin: ['🗿', '🏺', '⚔️', '🏜️'] },
+            { id: 'jo', name: 'ヨルダン', region: 'Extra', x: 58, y: 38, maxStages: 3, themeColor: 'from-red-900 to-black', bossName: 'Petra_Guardian', enemyPrefix: 'Rock', desc: '岩窟の最終防衛線', bulletType: 'pincer', bulletSkin: ['🏛️', '🪨', '📜', '🏺'] },
+        ];
+
+        // --- Game Main Component ---
+        function NetSeaRPG() {
+            const [gameState, setGameState] = useState('MAP'); // MAP, STAGE_SELECT, BATTLE, RESULT, SPECIAL_MENU, MEDAL_AWARD
+            const [gameMode, setGameMode] = useState('STORY'); // STORY, BOSS_RUSH, ENDLESS
+            const [selectedCountry, setSelectedCountry] = useState(null);
+            const [currentStage, setCurrentStage] = useState(1);
+            
+            // Battle State
+            const [playerHP, setPlayerHP] = useState(100);
+            const [maxPlayerHP, setMaxPlayerHP] = useState(100);
+            const [enemyHP, setEnemyHP] = useState(100);
+            const [maxEnemyHP, setMaxEnemyHP] = useState(100);
+            const [turn, setTurn] = useState('PLAYER'); // PLAYER, ENEMY
+            const [battlePhase, setBattlePhase] = useState('MENU'); // MENU, ATTACKING, DEFENDING, ENEMY_ANIMATION
+            const [defenseMode, setDefenseMode] = useState('DODGE'); // DODGE, ABSORB
+            const [battleMessage, setBattleMessage] = useState('');
+            const [shakeIntensity, setShakeIntensity] = useState(0);
+
+            // Special Mode State
+            const [endlessScore, setEndlessScore] = useState(0);
+            const [bossRushIndex, setBossRushIndex] = useState(0);
+
+            // Progression State
+            const [progress, setProgress] = useState({});
+            const [stageRanks, setStageRanks] = useState({});
+            const [hasMedal, setHasMedal] = useState(false);
+            const [hasSeenMedal, setHasSeenMedal] = useState(false);
+            const [isLoaded, setIsLoaded] = useState(false);
+
+            // --- Save/Load System ---
+            useEffect(() => {
+                try {
+                    const saved = localStorage.getItem(SAVE_KEY);
+                    if (saved) {
+                        const data = JSON.parse(saved);
+                        if (data.progress) setProgress(data.progress);
+                        if (data.stageRanks) setStageRanks(data.stageRanks);
+                        if (data.hasMedal) setHasMedal(data.hasMedal);
+                        if (data.hasSeenMedal) setHasSeenMedal(data.hasSeenMedal);
+                    }
+                } catch (e) {
+                    console.error("Save load error", e);
+                } finally {
+                    setIsLoaded(true);
+                }
+            }, []);
+
+            useEffect(() => {
+                if (!isLoaded) return;
+                const data = { progress, stageRanks, hasMedal, hasSeenMedal };
+                localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+            }, [progress, stageRanks, hasMedal, hasSeenMedal, isLoaded]);
+
+            const clearSaveData = () => {
+                if (confirm('警告: 全ての進捗データが消去されます。よろしいですか？\nWARNING: All data will be reset. Continue?')) {
+                    localStorage.removeItem(SAVE_KEY);
+                    window.location.reload();
+                }
+            };
+
+            // --- Logic ---
+            const isCountryPerfect = useCallback((countryId) => {
+                const country = COUNTRIES.find(c => c.id === countryId);
+                if (!country) return false;
+                const ranks = stageRanks[countryId];
+                if (!ranks) return false;
+                for (let i = 1; i <= country.maxStages; i++) {
+                    if (ranks[i] !== 'S') return false;
+                }
+                return true;
+            }, [stageRanks]);
+
+            const checkAllPerfect = useCallback(() => {
+                return COUNTRIES.every(c => isCountryPerfect(c.id));
+            }, [isCountryPerfect]);
+
+            useEffect(() => {
+                if (!hasMedal && checkAllPerfect() && isLoaded) {
+                    setHasMedal(true);
+                    setGameState('MEDAL_AWARD');
+                }
+            }, [stageRanks, hasMedal, checkAllPerfect, isLoaded]);
+
+            const isCountryUnlocked = (country) => {
+                if (country.region !== 'Extra') return true;
+                const g7Countries = COUNTRIES.filter(c => c.region === 'G7');
+                const allG7Perfect = g7Countries.every(c => isCountryPerfect(c.id));
+                if (!allG7Perfect) return false;
+                
+                const extras = COUNTRIES.filter(c => c.region === 'Extra');
+                const index = extras.findIndex(c => c.id === country.id);
+                if (index === 0) return true;
+                const prevExtra = extras[index - 1];
+                return (progress[prevExtra.id] || 0) >= prevExtra.maxStages;
+            };
+
+            const handleCountryClick = (country) => {
+                if (!isCountryUnlocked(country)) {
+                    alert("ACCESS DENIED: G7諸国の全ステージをSランクでクリアしてセキュリティを解除してください。");
+                    return;
+                }
+                setGameMode('STORY');
+                setSelectedCountry(country);
+                setGameState('STAGE_SELECT');
+            };
+
+            const startStoryBattle = (country, stage) => {
+                setGameMode('STORY');
+                setCurrentStage(stage);
+                setGameState('BATTLE');
+                setPlayerHP(100);
+                setMaxPlayerHP(100);
+
+                const difficultyMultiplier = country.region === 'Extra' ? 2.5 : (country.region === 'G7' ? 1.2 : 1.0);
+                const stageMultiplier = 1 + (stage * 0.1);
+                const hp = Math.floor(100 * difficultyMultiplier * stageMultiplier);
+                
+                // Defense Logic
+                let mode = 'DODGE';
+                if (country.id === 'jp') mode = 'ABSORB';
+                else if (stage % 3 === 0) mode = 'ABSORB';
+                setDefenseMode(mode);
+
+                setupBattle(hp, `TARGET: ${country.enemyPrefix}_L${stage}`);
+            };
+
+            const startBossRush = () => {
+                setGameMode('BOSS_RUSH');
+                setBossRushIndex(0);
+                setPlayerHP(150);
+                setMaxPlayerHP(150);
+                setDefenseMode('DODGE');
+                setupNextBoss(0);
+            };
+
+            const setupNextBoss = (index) => {
+                if (index >= COUNTRIES.length) {
+                    alert("MISSION COMPLETE: ALL BOSSES ELIMINATED");
+                    setGameState('MAP');
+                    return;
+                }
+                const country = COUNTRIES[index];
+                setSelectedCountry(country);
+                setCurrentStage(country.maxStages);
+                setGameState('BATTLE');
+                const hp = 200 + (index * 20);
+                setupBattle(hp, `BOSS: ${country.bossName}`);
+            };
+
+            const nextBossRush = () => {
+                setPlayerHP(prev => Math.min(maxPlayerHP, prev + 30)); // Heal
+                setBossRushIndex(i => {
+                    const next = i + 1;
+                    setupNextBoss(next);
+                    return next;
+                });
+            };
+
+            const startEndless = () => {
+                setGameMode('ENDLESS');
+                setEndlessScore(0);
+                setPlayerHP(100);
+                setMaxPlayerHP(100);
+                setDefenseMode('DODGE');
+                setupEndlessWave(1);
+            };
+
+            const setupEndlessWave = (wave) => {
+                const randomCountry = COUNTRIES[Math.floor(Math.random() * COUNTRIES.length)];
+                setSelectedCountry(randomCountry);
+                setCurrentStage(wave);
+                setGameState('BATTLE');
+                setDefenseMode(Math.random() > 0.7 ? 'ABSORB' : 'DODGE');
+                setupBattle(100 + (wave * 15), `WAVE ${wave}: ${randomCountry.enemyPrefix} DETECTED`);
+            };
+
+            const nextEndless = () => {
+                setEndlessScore(s => s + 1);
+                setPlayerHP(prev => Math.min(maxPlayerHP, prev + 20));
+                setupEndlessWave(currentStage + 1);
+            };
+
+            const setupBattle = (eHP, msg) => {
+                setEnemyHP(eHP);
+                setMaxEnemyHP(eHP);
+                setTurn('PLAYER');
+                setBattlePhase('MENU');
+                setBattleMessage(msg);
+            };
+
+            const handleAttackComplete = (dmg, quality) => {
+                setBattlePhase('ENEMY_ANIMATION'); // Temp state while dealing damage
+                const actualDmg = dmg;
+                const newHP = Math.max(0, enemyHP - actualDmg);
+                setEnemyHP(newHP);
+                setBattleMessage(`${quality}! ${actualDmg} DAMAGE`);
+                setShakeIntensity(5);
+                setTimeout(() => setShakeIntensity(0), 500);
+
+                setTimeout(() => {
+                    if (newHP <= 0) {
+                        handleWin();
+                    } else {
+                        setTurn('ENEMY');
+                        setBattlePhase('DEFENDING');
+                        setBattleMessage(defenseMode === 'ABSORB' ? 'WARNING: ABSORB MODE - CATCH THE ENERGY!' : 'WARNING: EVASION MODE - DODGE!');
+                    }
+                }, 1000);
+            };
+
+            const handleDefenseComplete = (hitsTaken, hitsAbsorbed, totalBullets) => {
+                let damage = 0;
+                let msg = "";
+
+                if (defenseMode === 'DODGE') {
+                    if (hitsTaken === 0) msg = "PERFECT EVASION";
+                    else {
+                        const baseDmg = 10 + Math.floor(currentStage * 1.5);
+                        damage = hitsTaken * baseDmg;
+                        msg = `HIT: ${hitsTaken} (${damage} DMG)`;
+                    }
+                } else {
+                    // Absorb Mode
+                    const rate = totalBullets > 0 ? hitsAbsorbed / totalBullets : 0;
+                    if (rate >= 0.8) {
+                        damage = 0;
+                        msg = "ENERGY FULLY ABSORBED";
+                    } else if (rate >= 0.5) {
+                        damage = 5;
+                        msg = "PARTIAL ABSORPTION";
+                    } else {
+                        damage = 25;
+                        msg = "ABSORPTION FAILED";
+                    }
+                }
+
+                if (damage > 0) {
+                    setPlayerHP(prev => Math.max(0, prev - damage));
+                    setShakeIntensity(20);
+                    setTimeout(() => setShakeIntensity(0), 500);
+                }
+
+                setBattleMessage(msg);
+                setBattlePhase('ENEMY_ANIMATION'); // Brief pause
+
+                setTimeout(() => {
+                    if (playerHP - damage <= 0) {
+                        handleGameOver();
+                    } else {
+                        setTurn('PLAYER');
+                        setBattlePhase('MENU');
+                        setBattleMessage("AWAITING COMMAND...");
+                    }
+                }, 1500);
+            };
+
+            const handleWin = () => {
+                setBattleMessage("TARGET NEUTRALIZED");
+                setTimeout(() => {
+                    if (gameMode === 'STORY') {
+                        // Calculate Rank
+                        const percentage = (playerHP / maxPlayerHP) * 100;
+                        const rank = percentage >= 85 ? 'S' : (percentage > 50 ? 'A' : 'B');
+                        
+                        const cid = selectedCountry.id;
+                        // Update Progress
+                        const curProg = progress[cid] || 0;
+                        if (currentStage > curProg) {
+                            setProgress(prev => ({ ...prev, [cid]: currentStage }));
+                        }
+                        // Update Rank
+                        setStageRanks(prev => {
+                            const cRanks = prev[cid] || {};
+                            const oldRank = cRanks[currentStage];
+                            const rankVal = { 'S': 3, 'A': 2, 'B': 1 };
+                            if (!oldRank || rankVal[rank] > rankVal[oldRank]) {
+                                return { ...prev, [cid]: { ...cRanks, [currentStage]: rank } };
+                            }
+                            return prev;
+                        });
+                        setGameState('RESULT');
+                    } else if (gameMode === 'BOSS_RUSH') {
+                        nextBossRush();
+                    } else if (gameMode === 'ENDLESS') {
+                        nextEndless();
+                    }
+                }, 1000);
+            };
+
+            const handleGameOver = () => {
+                alert("SYSTEM FAILURE: CONNECTION LOST");
+                setGameState('MAP');
+            };
+
+            return (
+                <div className={`app-container h-screen w-screen flex flex-col bg-slate-900 text-cyan-50 overflow-hidden relative ${shakeIntensity > 0 ? 'shake-screen' : ''}`}>
+                    {/* Header */}
+                    <div className="w-full p-3 bg-slate-900/90 backdrop-blur border-b border-cyan-500/30 flex justify-between items-center z-20 shrink-0 h-16 shadow-[0_0_15px_rgba(6,182,212,0.15)]">
+                        <div className="flex items-center gap-2 overflow-hidden cursor-pointer" onClick={() => setGameState('MAP')}>
+                            <Globe className="text-cyan-400 animate-pulse shrink-0" />
+                            <div className="min-w-0">
+                                <h1 className="text-base md:text-xl font-bold tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 whitespace-nowrap">
+                                    国家通信校正機構
+                                </h1>
+                                <div className="text-[8px] md:text-[10px] text-cyan-600 tracking-wider leading-none truncate">
+                                    NCCO. // SYS: ONLINE
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            {hasMedal && (
+                                <button
+                                    onClick={() => setGameState('SPECIAL_MENU')}
+                                    className="flex items-center gap-1 px-3 py-1 bg-yellow-900/20 border border-yellow-500/50 rounded text-yellow-400 text-xs hover:bg-yellow-900/40 transition-all"
+                                >
+                                    <Medal size={14} /> <span className="hidden md:inline font-bold">CLASSIFIED</span>
+                                </button>
+                            )}
+                            <button onClick={clearSaveData} className="text-gray-600 hover:text-red-500 p-2 hover:bg-red-900/20 rounded transition-colors" title="Reset">
+                                <Trash2 size={16} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Main Content Area */}
+                    <div className="flex-1 relative w-full h-full overflow-hidden bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')]">
+                        
+                        {gameState === 'MAP' && (
+                            <WorldMap 
+                                countries={COUNTRIES} 
+                                onSelect={handleCountryClick} 
+                                isUnlocked={isCountryUnlocked}
+                                isPerfect={isCountryPerfect}
+                            />
+                        )}
+
+                        {gameState === 'STAGE_SELECT' && selectedCountry && (
+                            <StageSelectScreen
+                                country={selectedCountry}
+                                progress={progress[selectedCountry.id] || 0}
+                                ranks={stageRanks[selectedCountry.id] || {}}
+                                onSelect={(s) => startStoryBattle(selectedCountry, s)}
+                                onBack={() => { setSelectedCountry(null); setGameState('MAP'); }}
+                            />
+                        )}
+
+                        {gameState === 'BATTLE' && (
+                            <BattleScreen
+                                enemyHP={enemyHP} maxEnemyHP={maxEnemyHP}
+                                playerHP={playerHP} maxPlayerHP={maxPlayerHP}
+                                turn={turn} phase={battlePhase} message={battleMessage}
+                                defenseMode={defenseMode}
+                                country={selectedCountry}
+                                onAttack={handleAttackComplete}
+                                onDefendComplete={handleDefenseComplete}
+                            />
+                        )}
+
+                        {gameState === 'RESULT' && selectedCountry && (
+                            <ResultScreen 
+                                country={selectedCountry} 
+                                stage={currentStage} 
+                                playerHP={playerHP} maxHP={maxPlayerHP}
+                                onBack={() => setGameState('STAGE_SELECT')} 
+                            />
+                        )}
+
+                        {gameState === 'SPECIAL_MENU' && (
+                            <SpecialOpsMenu 
+                                onBossRush={startBossRush} 
+                                onEndless={startEndless} 
+                                onBack={() => setGameState('MAP')} 
+                            />
+                        )}
+
+                        {gameState === 'MEDAL_AWARD' && (
+                            <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm p-4">
+                                <div className="max-w-md w-full bg-slate-900 border-2 border-yellow-500 p-8 rounded-lg text-center shadow-[0_0_50px_rgba(234,179,8,0.3)] animate-bounce">
+                                    <Medal size={64} className="mx-auto text-yellow-400 mb-4 drop-shadow-[0_0_10px_rgba(234,179,8,0.8)]" />
+                                    <h2 className="text-3xl font-bold text-yellow-400 mb-2">MASTER CERTIFICATION</h2>
+                                    <p className="text-gray-300 mb-6 font-mono text-sm">
+                                        全ての主要通信網を完全な状態で校正しました。<br/>
+                                        特別アクセス権限が付与されます。
+                                    </p>
+                                    <button 
+                                        onClick={() => { setHasSeenMedal(true); setGameState('MAP'); }}
+                                        className="w-full py-3 bg-yellow-600 hover:bg-yellow-500 text-black font-bold rounded"
+                                    >
+                                        ACKNOWLEDGE
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                    </div>
+                </div>
+            );
+        }
+
+        // --- Sub Components ---
+
+        function WorldMap({ countries, onSelect, isUnlocked, isPerfect }) {
+            return (
+                <div className="w-full h-full relative overflow-auto bg-[#050b14]">
+                    {/* Grid Background */}
+                    <div className="absolute inset-0 opacity-20" style={{ 
+                        backgroundImage: 'linear-gradient(#1e293b 1px, transparent 1px), linear-gradient(90deg, #1e293b 1px, transparent 1px)', 
+                        backgroundSize: '40px 40px' 
+                    }}></div>
+                    
+                    {/* World Map Content */}
+                    <div className="relative min-w-[800px] min-h-[600px] w-full h-full flex items-center justify-center">
+                        <div className="relative w-[90%] max-w-[1000px] aspect-video">
+                            {/* Simple World Map SVG Outline */}
+                            <svg viewBox="0 0 100 80" className="absolute inset-0 w-full h-full opacity-30 pointer-events-none fill-cyan-900/30 stroke-cyan-800 stroke-[0.2]">
+                                <path d="M20,20 Q30,15 40,25 T60,25 T80,20 V40 H20 Z" /> {/* Abstract Contours */}
+                                <rect x="5" y="10" width="30" height="25" rx="2" /> {/* Americas */}
+                                <rect x="40" y="10" width="20" height="20" rx="2" /> {/* Europe */}
+                                <rect x="65" y="10" width="30" height="25" rx="2" /> {/* Asia */}
+                                <rect x="40" y="35" width="20" height="25" rx="2" /> {/* Africa */}
+                                <rect x="75" y="50" width="15" height="15" rx="2" /> {/* Aus */}
+                            </svg>
+
+                            {countries.map(c => {
+                                const unlocked = isUnlocked(c);
+                                const perfect = isPerfect(c.id);
+                                return (
+                                    <button
+                                        key={c.id}
+                                        onClick={() => onSelect(c)}
+                                        className={`absolute w-8 h-8 -ml-4 -mt-4 rounded-full border-2 flex items-center justify-center transition-all duration-300 transform hover:scale-125 hover:z-50 group
+                                            ${!unlocked ? 'bg-gray-800 border-gray-600 opacity-50 cursor-not-allowed' : 
+                                              perfect ? 'bg-yellow-900/80 border-yellow-400 shadow-[0_0_10px_rgba(250,204,21,0.5)]' :
+                                              c.region === 'Extra' ? 'bg-purple-900/80 border-purple-400' :
+                                              'bg-cyan-900/80 border-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.5)]'}
+                                        `}
+                                        style={{ left: `${c.x}%`, top: `${c.y}%` }}
+                                    >
+                                        {!unlocked ? <Lock size={12} className="text-gray-400" /> : 
+                                         perfect ? <Star size={14} className="text-yellow-400 fill-yellow-400" /> :
+                                         <span className="text-[10px] font-bold">{c.id.toUpperCase()}</span>
+                                        }
+                                        
+                                        {/* Tooltip */}
+                                        <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover:block whitespace-nowrap z-50">
+                                            <div className="bg-slate-900/90 border border-cyan-500/50 p-2 rounded text-xs shadow-xl backdrop-blur-md">
+                                                <div className="font-bold text-cyan-300">{c.name}</div>
+                                                <div className="text-[10px] text-gray-400">{c.region} Area</div>
+                                                <div className="text-[9px] text-gray-500">{c.desc}</div>
+                                            </div>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function StageSelectScreen({ country, progress, ranks, onSelect, onBack }) {
+            return (
+                <div className="flex flex-col h-full p-4 md:p-8">
+                    <button onClick={onBack} className="flex items-center gap-2 text-cyan-400 hover:text-cyan-200 mb-6 self-start px-4 py-2 border border-cyan-900 rounded bg-slate-900/50">
+                        <ArrowLeft size={16} /> BACK TO MAP
+                    </button>
+                    
+                    <div className="flex flex-col md:flex-row gap-8 h-full overflow-hidden">
+                        {/* Info Panel */}
+                        <div className={`w-full md:w-1/3 bg-slate-900/80 border border-cyan-500/30 p-6 rounded-lg shadow-lg flex flex-col shrink-0 bg-gradient-to-br ${country.themeColor} bg-opacity-10`}>
+                            <h2 className="text-3xl font-bold mb-2 glitch-text" data-text={country.name}>{country.name}</h2>
+                            <p className="text-sm text-cyan-200 mb-4 font-mono">// {country.desc}</p>
+                            <div className="mt-auto space-y-2 text-xs font-mono text-gray-300">
+                                <div className="flex justify-between border-b border-white/10 pb-1">
+                                    <span>REGION CLASS:</span> <span>{country.region}</span>
+                                </div>
+                                <div className="flex justify-between border-b border-white/10 pb-1">
+                                    <span>THREAT LEVEL:</span> <span className="text-red-400">{'★'.repeat(Math.ceil(country.maxStages/5))}</span>
+                                </div>
+                                <div className="flex justify-between border-b border-white/10 pb-1">
+                                    <span>BOSS ENTITY:</span> <span>{country.bossName}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Stages Grid */}
+                        <div className="flex-1 overflow-y-auto pb-20">
+                            <div className="grid grid-cols-4 md:grid-cols-5 gap-3">
+                                {Array.from({ length: country.maxStages }, (_, i) => i + 1).map(stage => {
+                                    const isLocked = stage > progress + 1;
+                                    const rank = ranks[stage];
+                                    return (
+                                        <button
+                                            key={stage}
+                                            disabled={isLocked}
+                                            onClick={() => onSelect(stage)}
+                                            className={`aspect-square rounded flex flex-col items-center justify-center relative border transition-all
+                                                ${isLocked 
+                                                    ? 'bg-slate-800/50 border-slate-700 text-slate-600' 
+                                                    : 'bg-slate-800 hover:bg-cyan-900/50 border-cyan-600/50 text-cyan-100 hover:scale-105 hover:shadow-[0_0_15px_rgba(6,182,212,0.3)]'}
+                                            `}
+                                        >
+                                            {isLocked ? <Lock size={16} /> : <span className="text-xl font-bold">{stage}</span>}
+                                            {rank && (
+                                                <div className={`absolute -bottom-2 -right-2 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold border
+                                                    ${rank === 'S' ? 'bg-yellow-500 border-yellow-200 text-black' : 
+                                                      rank === 'A' ? 'bg-gray-300 border-white text-black' : 'bg-orange-700 border-orange-400 text-white'}
+                                                `}>
+                                                    {rank}
+                                                </div>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // --- Battle Components ---
+
+        // We need to wrap BattleScreen to handle the Attack Phase transition locally if the parent doesn't support it directly.
+        // Actually, the easiest fix is to implement the Attack Game trigger logic inside `BattleScreen` component 
+        // using a local state that temporarily overrides the 'MENU' view.
+
+        function BattleScreen({ enemyHP, maxEnemyHP, playerHP, maxPlayerHP, turn, phase, message, defenseMode, country, onAttack, onDefendComplete }) {
+            const [localPhase, setLocalPhase] = useState(null); // 'AIMING'
+
+            useEffect(() => {
+                if (phase !== 'MENU') setLocalPhase(null);
+            }, [phase]);
+
+            const handleAimComplete = (dmg, quality) => {
+                setLocalPhase(null);
+                onAttack(dmg, quality);
+            };
+
+            return (
+                <div className="w-full h-full flex flex-col p-2 md:p-4 max-w-4xl mx-auto">
+                    {/* HUD */}
+                    <div className="flex justify-between items-end mb-4 gap-4">
+                        <div className="w-1/2 p-4 bg-slate-900/80 border border-cyan-500 rounded-bl-3xl relative overflow-hidden">
+                            <div className="text-cyan-400 text-xs mb-1">SYS.OPERATOR</div>
+                            <div className="text-2xl font-bold mb-2 text-cyan-100">{playerHP} <span className="text-sm text-gray-500">/ {maxPlayerHP}</span></div>
+                            <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div className="h-full bg-cyan-500 transition-all duration-300 ease-out" style={{ width: `${(playerHP/maxPlayerHP)*100}%` }}></div>
+                            </div>
+                        </div>
+                        <div className="w-1/2 p-4 bg-slate-900/80 border border-red-500 rounded-br-3xl text-right relative overflow-hidden">
+                            <div className="text-red-400 text-xs mb-1">TARGET.ENTITY</div>
+                            <div className="text-2xl font-bold mb-2 text-red-100">{enemyHP} <span className="text-sm text-gray-500">/ {maxEnemyHP}</span></div>
+                            <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div className="h-full bg-red-600 transition-all duration-300 ease-out ml-auto" style={{ width: `${(enemyHP/maxEnemyHP)*100}%` }}></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Viewport */}
+                    <div className="flex-1 bg-black/50 border border-slate-700 rounded-lg relative overflow-hidden flex flex-col items-center justify-center min-h-[300px]">
+                        <div className="absolute top-4 left-0 w-full text-center pointer-events-none z-10">
+                            <span className="bg-slate-900/90 text-cyan-400 px-4 py-1 rounded border border-cyan-800/50 text-sm md:text-base font-mono">
+                                {message}
+                            </span>
+                        </div>
+
+                        {phase === 'MENU' && !localPhase && (
+                            <>
+                                <div className="text-6xl md:text-9xl mb-4 animate-bounce filter drop-shadow-[0_0_15px_rgba(255,0,0,0.3)]">
+                                    {country?.bulletSkin[0] || '👾'}
+                                </div>
+                                <button 
+                                    className="absolute bottom-10 bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-4 px-12 rounded border-b-4 border-cyan-800 active:border-b-0 active:translate-y-1 shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all"
+                                    onClick={() => setLocalPhase('AIMING')}
+                                >
+                                    EXECUTE.ATTACK()
+                                </button>
+                            </>
+                        )}
+
+                        {localPhase === 'AIMING' && (
+                            <AttackGame onComplete={handleAimComplete} />
+                        )}
+
+                        {phase === 'DEFENDING' && (
+                            <DefenseGame 
+                                mode={defenseMode} 
+                                skin={country?.bulletSkin || ['●']} 
+                                onComplete={onDefendComplete}
+                                pattern={country?.bulletType || 'standard'}
+                            />
+                        )}
+
+                        {phase === 'ENEMY_ANIMATION' && (
+                             <div className="text-6xl md:text-9xl mb-4 animate-ping text-red-500 opacity-50">
+                                {country?.bulletSkin[0] || '👾'}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        function AttackGame({ onComplete }) {
+            const [position, setPosition] = useState(0);
+            const [direction, setDirection] = useState(1);
+            const [isRunning, setIsRunning] = useState(true);
+            const reqRef = useRef();
+
+            useEffect(() => {
+                let lastTime = performance.now();
+                const speed = 0.15; // Speed of the bar
+
+                const animate = (time) => {
+                    if (!isRunning) return;
+                    const delta = time - lastTime;
+                    lastTime = time;
+
+                    setPosition(prev => {
+                        let next = prev + (speed * delta * direction);
+                        if (next > 100) {
+                            next = 100;
+                            setDirection(-1);
+                        } else if (next < 0) {
+                            next = 0;
+                            setDirection(1);
+                        }
+                        return next;
+                    });
+                    reqRef.current = requestAnimationFrame(animate);
+                };
+                reqRef.current = requestAnimationFrame(animate);
+                return () => cancelAnimationFrame(reqRef.current);
+            }, [direction, isRunning]);
+
+            const handleStop = () => {
+                setIsRunning(false);
+                cancelAnimationFrame(reqRef.current);
+                
+                // Calculate Damage
+                // Center is 50.
+                const diff = Math.abs(50 - position);
+                let damage = 0;
+                let quality = 'MISS';
+
+                if (diff < 5) {
+                    damage = 30 + Math.floor(Math.random() * 10);
+                    quality = 'CRITICAL HIT';
+                } else if (diff < 15) {
+                    damage = 20 + Math.floor(Math.random() * 5);
+                    quality = 'GOOD HIT';
+                } else if (diff < 30) {
+                    damage = 10;
+                    quality = 'GRAZE';
+                } else {
+                    damage = 0;
+                    quality = 'MISS';
+                }
+
+                setTimeout(() => {
+                    onComplete(damage, quality);
+                }, 500);
+            };
+
+            return (
+                <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-20" onClick={handleStop}>
+                    <div className="text-cyan-400 font-bold mb-8 text-2xl animate-pulse">CLICK TO SYNC</div>
+                    
+                    <div className="w-3/4 h-12 bg-gray-800 border-2 border-cyan-700 rounded relative overflow-hidden">
+                        {/* Target Zone */}
+                        <div className="absolute left-1/2 top-0 bottom-0 w-[10%] bg-yellow-400/30 -translate-x-1/2 shadow-[0_0_10px_yellow]"></div>
+                        <div className="absolute left-1/2 top-0 bottom-0 w-[30%] bg-cyan-400/20 -translate-x-1/2"></div>
+                        
+                        {/* Moving Cursor */}
+                        <div 
+                            className="absolute top-0 bottom-0 w-2 bg-white shadow-[0_0_15px_white]"
+                            style={{ left: `${position}%` }}
+                        ></div>
+                    </div>
+                    
+                    <div className="mt-4 text-xs text-gray-500 font-mono">TIMING CALIBRATION SEQUENCE</div>
+                </div>
+            );
+        }
+
+        function DefenseGame({ mode, skin, onComplete, pattern }) {
+            const canvasRef = useRef(null);
+            const [timeLeft, setTimeLeft] = useState(8);
+
+            // Game State Refs (to avoid re-renders)
+            const gameState = useRef({
+                player: { x: 50, y: 80, width: 6, height: 6 },
+                bullets: [],
+                hits: 0,
+                absorbed: 0,
+                total: 0,
+                startTime: Date.now()
+            });
+
+            useEffect(() => {
+                const canvas = canvasRef.current;
+                const ctx = canvas.getContext('2d');
+                let animationFrameId;
+                
+                // Resize handling
+                const resize = () => {
+                    canvas.width = canvas.parentElement.clientWidth;
+                    canvas.height = canvas.parentElement.clientHeight;
+                };
+                window.addEventListener('resize', resize);
+                resize();
+
+                const spawnBullet = () => {
+                    const width = canvas.width;
+                    const s = skin[Math.floor(Math.random() * skin.length)];
+                    
+                    let b = { x: 0, y: 0, vx: 0, vy: 0, char: s, size: 24 };
+
+                    if (pattern === 'rain') {
+                        b.x = Math.random() * width;
+                        b.y = -20;
+                        b.vy = 3 + Math.random() * 2;
+                    } else if (pattern === 'jump') {
+                        b.x = width;
+                        b.y = canvas.height - 50;
+                        b.vx = -4 - Math.random() * 2;
+                        b.vy = -5 - Math.random() * 5; // Gravity needed
+                        b.gravity = 0.2;
+                    } else if (pattern === 'spiral') {
+                        const angle = (Date.now() / 200);
+                        b.x = width/2;
+                        b.y = 50;
+                        b.vx = Math.cos(angle) * 3;
+                        b.vy = Math.sin(angle) * 3;
+                    } else if (pattern === 'pincer') {
+                        // Left or Right
+                        if (Math.random() > 0.5) {
+                            b.x = -20;
+                            b.vx = 3 + Math.random();
+                        } else {
+                            b.x = width + 20;
+                            b.vx = -(3 + Math.random());
+                        }
+                        b.y = Math.random() * (canvas.height / 2);
+                        b.vy = 1 + Math.random();
+                    } else { // Standard
+                        b.x = Math.random() * width;
+                        b.y = -20;
+                        b.vx = (Math.random() - 0.5) * 2;
+                        b.vy = 2 + Math.random() * 2;
+                    }
+                    gameState.current.bullets.push(b);
+                    gameState.current.total++;
+                };
+
+                const interval = setInterval(spawnBullet, 400); // Bullet spawn rate
+
+                const update = () => {
+                    const now = Date.now();
+                    const elapsed = (now - gameState.current.startTime) / 1000;
+                    const remaining = Math.max(0, 8 - elapsed);
+                    setTimeLeft(remaining);
+
+                    if (remaining <= 0) {
+                        onComplete(gameState.current.hits, gameState.current.absorbed, gameState.current.total);
+                        return;
+                    }
+
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                    // Draw Player
+                    const p = gameState.current.player;
+                    ctx.fillStyle = mode === 'DODGE' ? '#06b6d4' : '#f59e0b';
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = ctx.fillStyle;
+                    
+                    // Mouse follower logic
+                    // We need input events. Added below.
+
+                    ctx.beginPath();
+                    if (mode === 'DODGE') {
+                        ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = 'white';
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    } else {
+                        // Absorb mode: Draw a ring/shield
+                        ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+                        ctx.strokeStyle = '#f59e0b';
+                        ctx.lineWidth = 3;
+                        ctx.stroke();
+                        ctx.fillStyle = 'rgba(245, 158, 11, 0.2)';
+                        ctx.fill();
+                    }
+                    ctx.shadowBlur = 0;
+
+                    // Update and Draw Bullets
+                    for (let i = gameState.current.bullets.length - 1; i >= 0; i--) {
+                        let b = gameState.current.bullets[i];
+                        b.x += b.vx;
+                        b.y += b.vy;
+                        if (b.gravity) b.vy += b.gravity;
+
+                        // Render
+                        ctx.font = `${b.size}px serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(b.char, b.x, b.y);
+
+                        // Collision
+                        const dx = b.x - p.x;
+                        const dy = b.y - p.y;
+                        const dist = Math.sqrt(dx*dx + dy*dy);
+                        const hitDist = mode === 'DODGE' ? 15 : 25; // Absorb has bigger hitbox
+
+                        if (dist < hitDist) {
+                            if (mode === 'DODGE') {
+                                gameState.current.hits++;
+                                // Flash red
+                                ctx.fillStyle = 'rgba(255,0,0,0.5)';
+                                ctx.fillRect(0,0,canvas.width, canvas.height);
+                            } else {
+                                gameState.current.absorbed++;
+                                // Flash yellow
+                                ctx.fillStyle = 'rgba(255,200,0,0.3)';
+                                ctx.fillRect(0,0,canvas.width, canvas.height);
+                            }
+                            gameState.current.bullets.splice(i, 1);
+                        } else if (b.y > canvas.height + 50 || b.x < -50 || b.x > canvas.width + 50) {
+                            gameState.current.bullets.splice(i, 1);
+                        }
+                    }
+
+                    animationFrameId = requestAnimationFrame(update);
+                };
+                
+                update();
+
+                return () => {
+                    cancelAnimationFrame(animationFrameId);
+                    clearInterval(interval);
+                    window.removeEventListener('resize', resize);
+                };
+            }, [mode]);
+
+            const handleMouseMove = (e) => {
+                const rect = canvasRef.current.getBoundingClientRect();
+                gameState.current.player.x = e.clientX - rect.left;
+                gameState.current.player.y = e.clientY - rect.top;
+            };
+            
+            const handleTouchMove = (e) => {
+                const rect = canvasRef.current.getBoundingClientRect();
+                gameState.current.player.x = e.touches[0].clientX - rect.left;
+                gameState.current.player.y = e.touches[0].clientY - rect.top;
+            };
+
+            return (
+                <div className="absolute inset-0 z-20 cursor-none touch-none">
+                     <div className="absolute top-2 right-2 text-xl font-bold text-white z-30">{Math.ceil(timeLeft)}s</div>
+                     <canvas 
+                        ref={canvasRef}
+                        className="w-full h-full block"
+                        onMouseMove={handleMouseMove}
+                        onTouchMove={handleTouchMove}
+                     />
+                     <div className="absolute bottom-2 w-full text-center text-xs text-white/50 pointer-events-none">
+                        {mode === 'DODGE' ? 'AVOID THE GLYPHS' : 'CATCH THE GLYPHS'}
+                     </div>
+                </div>
+            );
+        }
+
+        function ResultScreen({ country, stage, playerHP, maxHP, onBack }) {
+            const percentage = (playerHP / maxHP) * 100;
+            const rank = percentage >= 85 ? 'S' : (percentage > 50 ? 'A' : 'B');
+            
+            return (
+                <div className="flex flex-col items-center justify-center h-full p-8 bg-black/80 backdrop-blur">
+                    <h2 className="text-4xl font-bold mb-8 text-cyan-400">OPERATION SUCCESS</h2>
+                    
+                    <div className="bg-slate-900 border border-cyan-500 p-8 rounded-lg w-full max-w-md text-center">
+                        <div className="mb-4">
+                            <span className="text-gray-400 text-sm">TARGET</span>
+                            <div className="text-2xl font-bold">{country.name} - AREA {stage}</div>
+                        </div>
+                        
+                        <div className="mb-8">
+                            <span className="text-gray-400 text-sm">RESIDUAL INTEGRITY</span>
+                            <div className="text-xl">{playerHP} / {maxHP}</div>
+                        </div>
+
+                        <div className="mb-8">
+                            <div className="text-sm text-gray-400 mb-2">EVALUATION</div>
+                            <div className={`text-8xl font-black ${rank === 'S' ? 'text-yellow-400 drop-shadow-[0_0_15px_yellow]' : 'text-white'}`}>
+                                {rank}
+                            </div>
+                        </div>
+
+                        <button 
+                            onClick={onBack}
+                            className="w-full bg-cyan-700 hover:bg-cyan-600 text-white font-bold py-3 px-6 rounded"
+                        >
+                            RETURN TO BASE
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        function SpecialOpsMenu({ onBossRush, onEndless, onBack }) {
+            return (
+                <div className="flex flex-col items-center justify-center h-full p-4 bg-slate-900">
+                    <h2 className="text-3xl font-bold mb-8 text-yellow-400 flex items-center gap-2">
+                        <Lock size={32} /> CLASSIFIED OPERATIONS
+                    </h2>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-4xl">
+                        <button 
+                            onClick={onBossRush}
+                            className="group relative h-48 bg-slate-800 border-2 border-red-900 hover:border-red-500 rounded-xl overflow-hidden transition-all hover:scale-105"
+                        >
+                            <div className="absolute inset-0 bg-red-900/20 group-hover:bg-red-900/40 transition-colors"></div>
+                            <div className="relative z-10 flex flex-col items-center justify-center h-full">
+                                <Skull size={48} className="text-red-500 mb-2" />
+                                <div className="text-2xl font-bold text-red-100">BOSS RUSH</div>
+                                <div className="text-xs text-red-300 mt-2">連続ボス討伐ミッション</div>
+                            </div>
+                        </button>
+
+                        <button 
+                            onClick={onEndless}
+                            className="group relative h-48 bg-slate-800 border-2 border-purple-900 hover:border-purple-500 rounded-xl overflow-hidden transition-all hover:scale-105"
+                        >
+                            <div className="absolute inset-0 bg-purple-900/20 group-hover:bg-purple-900/40 transition-colors"></div>
+                            <div className="relative z-10 flex flex-col items-center justify-center h-full">
+                                <InfinityIcon size={48} className="text-purple-500 mb-2" />
+                                <div className="text-2xl font-bold text-purple-100">ENDLESS VOID</div>
+                                <div className="text-xs text-purple-300 mt-2">無限耐久サバイバル</div>
+                            </div>
+                        </button>
+                    </div>
+
+                    <button 
+                        onClick={onBack}
+                        className="mt-12 text-gray-500 hover:text-white flex items-center gap-2"
+                    >
+                        <ArrowLeft size={20} /> ABORT
+                    </button>
+                </div>
+            );
+        }
+        
+        // Helper Icon for Endless
+        const InfinityIcon = (props) => <IconBase {...props}><path d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z"/></IconBase>;
+
+        // --- Render ---
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<NetSeaRPG />);
+    </script>
+</body>
+</html>
